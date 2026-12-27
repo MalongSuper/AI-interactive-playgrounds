@@ -39,7 +39,9 @@ th{background:#f7f9fc;position:sticky;top:0;z-index:1;text-align:left;font-weigh
 details{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:8px}summary{cursor:pointer;color:var(--blue)}
 details .row{margin:8px 0 0}
 label{display:inline-flex;gap:5px;align-items:center}
-.methods{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:10px}
+.methods{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.group{display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:end}
+.group span{grid-column:1/-1;color:var(--mute);font-size:.75rem;font-weight:600}
 .explain{border-left:3px solid var(--blue);padding-left:10px;color:var(--mute);margin-bottom:10px}
 .badge{display:inline-block;border-radius:20px;padding:0 9px;font-size:.75rem;font-weight:600;background:var(--soft);color:var(--blue);margin-right:4px}
 .badge.warn{background:#fff4e5;color:#b45309}
@@ -54,7 +56,7 @@ canvas{display:block;width:100%;touch-action:pan-y}canvas.rot{touch-action:none;
 #thumbs button{padding:4px;text-align:center;font-size:.78rem;min-width:0}
 #thumbs canvas{aspect-ratio:4/3}
 .bar{display:inline-block;height:9px;background:var(--blue);border-radius:3px;vertical-align:middle}
-@media (max-width:520px){body{padding:8px}.panel{padding:10px}.methods,#thumbs{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){body{padding:8px}.panel{padding:10px}#thumbs{grid-template-columns:repeat(2,1fr)}.methods{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -96,8 +98,10 @@ canvas{display:block;width:100%;touch-action:pan-y}canvas.rot{touch-action:none;
 <!-- ===================== RIGHT: VISUALIZATION ===================== -->
 <div class="panel">
   <div class="methods" role="tablist" id="methods">
-    <button data-m="pca" role="tab">PCA</button><button data-m="lda" role="tab">LDA</button>
-    <button data-m="qda" role="tab">QDA</button><button data-m="tsne" role="tab">t-SNE</button>
+    <div class="group"><span>Classification models using dimensionality reduction</span>
+      <button data-m="lda" role="tab">LDA</button><button data-m="qda" role="tab">QDA</button></div>
+    <div class="group"><span>Dimensionality reduction only</span>
+      <button data-m="pca" role="tab">PCA</button><button data-m="tsne" role="tab">t-SNE</button></div>
   </div>
   <div id="explain" class="explain"></div>
 
@@ -405,7 +409,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const COLORS = ['#2563eb','#e8710a','#059669','#dc2626','#7c3aed','#8d5a2b','#db2777','#0891b2','#65a30d','#475569'];
 
 let data = {names:[], rows:[]};
-let method = 'pca', view3 = false, selected = null;
+let method = 'lda', view3 = false, selected = null;
 let result = null;          // what is currently plotted
 const saved = {};           // last result per method
 let version = 0;            // increases on every change; cancels running t-SNE
@@ -508,7 +512,7 @@ const INFO = {
   pca: ['<span class="badge">unsupervised</span><span class="badge">linear</span>',
     '<b>PCA</b> finds perpendicular directions of greatest variance: the eigenvectors of the covariance matrix. Each sample is projected onto the top 2 or 3. It never looks at the class labels, so the biggest spread is not always the most useful one.'],
   lda: ['<span class="badge">supervised</span><span class="badge">linear</span>',
-    '<b>LDA</b> looks for directions where class means are far apart and each class is compact. It maximizes between-class scatter over within-class scatter (S<sub>b</sub>w = λS<sub>w</sub>w). With C classes there are at most C−1 useful directions.'],
+    '<b>LDA</b> looks for directions where class means are far apart and each class is compact. It maximizes between-class scatter over within-class scatter (S<sub>b</sub>w = λS<sub>w</sub>w). With C classes there are at most C−1 useful directions. To classify, it then assigns each point to the most probable class assuming all classes share one covariance, so the boundaries are straight.'],
   qda: ['<span class="badge warn">classifier, not dimensionality reduction</span><span class="badge">supervised</span>',
     '<b>QDA</b> fits one Gaussian with its own covariance to each class and picks the most probable class, giving curved boundaries. It does not create new components. To draw regions, this demo fits it on a 2D plane that you choose.'],
   tsne: ['<span class="badge">unsupervised</span><span class="badge">nonlinear</span>',
@@ -525,7 +529,7 @@ const paramInt = (id, lo, hi, name) => {
 
 function run(){
   version++; stopRun(); showMsg(''); $('tip').hidden = true;
-  try { ({pca:runPCA, lda:runLDA, qda:runQDA, tsne:runTSNE})[method](); }
+  try { ({lda:runLDA, qda:runQDA, pca:runPCA, tsne:runTSNE})[method](); }
   catch(e){
     result = null; $('results').innerHTML = ''; $('status').textContent = '';
     showMsg(e.message, 'err'); draw(); renderLegend();
@@ -544,6 +548,7 @@ function present(r, P, warns, html){
 
 const table = (head, rows) => `<div class="scroll" style="max-height:260px"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
 const pct = v => (v*100).toFixed(1)+'%';
+const confusion = (P, conf) => `<h3>Confusion matrix (rows = true, columns = predicted)</h3>` + table(['', ...P.used.map(esc)], conf.map((r,i) => [esc(P.used[i]), ...r]));
 const loadings = (P, vectors, prefix) => `<h3>${prefix === 'PC' ? 'Loadings' : 'Discriminant coefficients'}: how much each feature contributes</h3>`
   + table(['Feature', ...vectors.map((_,i)=>prefix+(i+1))], P.names.map((n,j) => [esc(n), ...vectors.map(v => v[j].toFixed(3))]));
 // pad projections so the plot always has at least 2 coordinates
@@ -575,9 +580,18 @@ function runLDA(){
     pts = pts.map((p,i) => [p[0], -P.y[i] + (r()-.5)*.55]);
     axes.push('class (not a component)');
   }
-  present({pts, dims:Math.max(2,dims), axes, strip}, P, warns,
-    `<h3>Discriminants (${m.k} available from ${C} classes)</h3>${table(['Component','Between / within ratio λ','Share of separation'], m.vals.map((v,i)=>['LD'+(i+1), v.toPrecision(4), pct(m.ratio[i])]))}${loadings(P, m.W.slice(0,Math.min(3,m.k)), 'LD')}`);
-  $('status').textContent = 'LDA done.';
+  // classify in the discriminant space; regions can only be drawn for the 1D and 2D views
+  const clf = gaussianClassifier(m.project(dims), P.y, C, 0, true);
+  const all = gaussianClassifier(m.project(m.k), P.y, C, 0, true);
+  const shown = dims<3 ? clf : null;
+  if (dims===3) warns.push('Decision regions are shaded in the 2D view only.');
+  const conf = zeros(C,C); m.project(dims).forEach((p,i) => conf[P.y[i]][clf.predict(p)]++);
+  present({pts, dims:Math.max(2,dims), axes, strip, clf:shown, used:P.used}, P, warns,
+    `<h3>Training accuracy</h3>${table(['Classifier','Correct'], [[`LDA on the ${dims} plotted component(s)`, pct(clf.accuracy)], [`LDA on all ${m.k} discriminant(s)`, pct(all.accuracy)]])}
+     <p class="note">Measured on the same samples used for fitting, so it is optimistic.</p>
+     ${confusion(P, conf)}
+     <h3>Discriminants (${m.k} available from ${C} classes)</h3>${table(['Component','Between / within ratio λ','Share of separation'], m.vals.map((v,i)=>['LD'+(i+1), v.toPrecision(4), pct(m.ratio[i])]))}${loadings(P, m.W.slice(0,Math.min(3,m.k)), 'LD')}`);
+  $('status').textContent = shown ? 'LDA done. Shading shows the predicted class.' : 'LDA done.';
 }
 
 function runQDA(){
@@ -602,11 +616,11 @@ function runQDA(){
   }
   const conf = zeros(C,C); pts.forEach((p,i) => conf[P.y[i]][q.predict(p)]++);
   const f = v => v.toFixed(2);
-  present({pts, dims:2, axes, q, l, used:P.used}, P, warns,
+  present({pts, dims:2, axes, clf:q, alt:l, used:P.used}, P, warns,
     `<h3>Training accuracy</h3>${table(['Classifier','Correct'], [['QDA on this 2D plane', pct(q.accuracy)], ['Linear (shared covariance) on this plane', pct(l.accuracy)],
       [`QDA on all ${P.names.length} features`, full ? pct(full.accuracy) : (P.names.length>2 ? 'not enough samples per class' : 'same as the plane')]])}
      <p class="note">Measured on the same samples used for fitting, so it is optimistic.</p>
-     <h3>Confusion matrix (rows = true, columns = predicted)</h3>${table(['', ...P.used.map(esc)], conf.map((r,i) => [esc(P.used[i]), ...r]))}
+     ${confusion(P, conf)}
      <h3>Fitted Gaussians</h3>${table(['Class','n','Prior','Mean (x, y)','Var x','Var y','Cov xy'], q.models.map((m,k) => [esc(P.used[k]), m.count, f(m.prior), `${f(m.mean[0])}, ${f(m.mean[1])}`, f(m.cov[0][0]), f(m.cov[1][1]), f(m.cov[0][1])]))}`);
   $('status').textContent = 'QDA fitted. Shading shows the predicted class; ellipses are 2 standard deviations.';
 }
@@ -709,11 +723,12 @@ function plot(cv, r, height, mini){
   }
   const sx = v => m.l + (v-xe[0])/(xe[1]-xe[0])*W, sy = v => m.t + H - (v-ye[0])/(ye[1]-ye[0])*H;
 
-  if (r.q){                                             // QDA: shade regions, trace boundaries
+  if (r.clf){                                           // LDA / QDA: shade regions, trace boundaries
+    const nd = r.clf.models[0].mean.length;             // 1 (LDA with two classes) or 2
     const cell = mini ? 3 : 4, nx = Math.ceil(W/cell), ny = Math.ceil(H/cell);
     const region = (model) => Array.from({length:ny}, (_,j) => Array.from({length:nx}, (_,i) =>
-      model.predict([xe[0] + (i+.5)*cell/W*(xe[1]-xe[0]), ye[1] - (j+.5)*cell/H*(ye[1]-ye[0])])));
-    const Q = region(r.q);
+      model.predict([xe[0] + (i+.5)*cell/W*(xe[1]-xe[0]), ye[1] - (j+.5)*cell/H*(ye[1]-ye[0])].slice(0,nd))));
+    const Q = region(r.clf);
     g.save(); g.beginPath(); g.rect(m.l,m.t,W,H); g.clip();
     for (let j=0;j<ny;j++) for (let i=0;i<nx;i++){
       g.fillStyle = colorOf(r.used[Q[j][i]], r.P.classes)+'26';
@@ -725,8 +740,8 @@ function plot(cv, r, height, mini){
         if ((i+1<nx && G[j][i]!==G[j][i+1]) || (j+1<ny && G[j][i]!==G[j+1][i])) g.fillRect(m.l+i*cell+1, m.t+j*cell+1, mini?1.5:2.5, mini?1.5:2.5);
     };
     edges(Q, '#172033');
-    if (!mini && $('q-lin').checked) edges(region(r.l), '#d946ef');
-    r.q.models.forEach((md,k) => {                      // 2σ ellipse: mean + 2 L (cos t, sin t)
+    if (!mini && r.alt && $('q-lin').checked) edges(region(r.alt), '#d946ef');
+    if (nd===2) r.clf.models.forEach((md,k) => {                      // 2σ ellipse: mean + 2 L (cos t, sin t)
       g.beginPath();
       for (let t=0;t<=64;t++){
         const a=t/64*2*Math.PI, x = md.mean[0]+2*md.L[0][0]*Math.cos(a), y = md.mean[1]+2*(md.L[1][0]*Math.cos(a)+md.L[1][1]*Math.sin(a));
@@ -739,8 +754,8 @@ function plot(cv, r, height, mini){
 
   if (!mini){
     g.font='11px system-ui'; g.lineWidth=1;
-    for (const t of ticks(...xe)){ const x=sx(t); g.strokeStyle='#eef1f6'; if(!r.q){ g.beginPath(); g.moveTo(x,m.t); g.lineTo(x,m.t+H); g.stroke(); } g.fillStyle='#5b6577'; g.textAlign='center'; g.fillText(t,x,m.t+H+14); }
-    if (!r.strip) for (const t of ticks(...ye)){ const y=sy(t); g.strokeStyle='#eef1f6'; if(!r.q){ g.beginPath(); g.moveTo(m.l,y); g.lineTo(m.l+W,y); g.stroke(); } g.fillStyle='#5b6577'; g.textAlign='right'; g.fillText(t,m.l-6,y+4); }
+    for (const t of ticks(...xe)){ const x=sx(t); g.strokeStyle='#eef1f6'; if(!r.clf){ g.beginPath(); g.moveTo(x,m.t); g.lineTo(x,m.t+H); g.stroke(); } g.fillStyle='#5b6577'; g.textAlign='center'; g.fillText(t,x,m.t+H+14); }
+    if (!r.strip) for (const t of ticks(...ye)){ const y=sy(t); g.strokeStyle='#eef1f6'; if(!r.clf){ g.beginPath(); g.moveTo(m.l,y); g.lineTo(m.l+W,y); g.stroke(); } g.fillStyle='#5b6577'; g.textAlign='right'; g.fillText(t,m.l-6,y+4); }
     g.strokeStyle='#94a3b8'; g.strokeRect(m.l,m.t,W,H);
     g.fillStyle='#172033'; g.textAlign='center'; g.font='12px system-ui';
     g.fillText(r.axes[0], m.l+W/2, h-8);
@@ -749,8 +764,8 @@ function plot(cv, r, height, mini){
   r.pts.forEach((p,i) => {
     const x=sx(p[0]), y=sy(p[1]);
     drawPoint(g,x,y,colors[i],R,!mini && r.P.idx[i]===selected);
-    // QDA: cross out misclassified samples
-    if (r.q && !mini && r.q.predict(p)!==r.P.y[i]){ g.strokeStyle='#172033'; g.lineWidth=1.5; g.beginPath(); g.moveTo(x-4,y-4); g.lineTo(x+4,y+4); g.moveTo(x+4,y-4); g.lineTo(x-4,y+4); g.stroke(); }
+    // LDA / QDA: cross out misclassified samples
+    if (r.clf && !mini && r.clf.predict(p.slice(0, r.clf.models[0].mean.length))!==r.P.y[i]){ g.strokeStyle='#172033'; g.lineWidth=1.5; g.beginPath(); g.moveTo(x-4,y-4); g.lineTo(x+4,y+4); g.moveTo(x+4,y-4); g.lineTo(x-4,y+4); g.stroke(); }
     hits.push({x,y,i});
   });
   return hits;
@@ -761,7 +776,7 @@ function draw(){
   cv.classList.toggle('rot', !!result && result.dims===3);
   screenPts = plot(cv, result, Math.max(300, Math.min(480, cv.clientWidth*0.75)), false);
   $('hint').textContent = !result ? '' : result.dims===3 ? 'Drag to rotate. Hover or tap a point for details.'
-    : result.q ? 'Hover or tap a point for details. × marks a misclassified sample.' + ($('q-lin').checked?' Pink: linear boundary.':'')
+    : result.clf ? 'Hover or tap a point for details. × marks a misclassified sample.' + (result.alt && $('q-lin').checked?' Pink: linear boundary.':'')
     : 'Hover or tap a point for details.';
 }
 
@@ -772,7 +787,7 @@ function renderLegend(){
 }
 
 function renderThumbs(){
-  const names = {pca:'PCA', lda:'LDA', qda:'QDA', tsne:'t-SNE'};
+  const names = {lda:'LDA', qda:'QDA', pca:'PCA', tsne:'t-SNE'};
   $('thumbs').innerHTML = Object.entries(names).map(([k,n]) => `<button data-m="${k}" class="${k===method?'on':''}"><canvas></canvas>${n}${saved[k]?'':' · not run'}</button>`).join('');
   [...$('thumbs').children].forEach(b => { const cv=b.firstChild; plot(cv, saved[b.dataset.m], Math.round((cv.clientWidth||100)*0.75), true); });
 }
@@ -786,7 +801,7 @@ function showTip(e){
   const r = result, i = best.i, P = r.P;
   let html = `<b>Sample ${P.idx[i]+1}</b> · class: ${esc(P.labels[i]||'none')}<br>${P.names.map((n,j) => `${esc(n)}: ${+P.raw[i][j].toPrecision(4)}${isNaN(num(data.rows[P.idx[i]]?.v[j]))?' (filled)':''}`).join('<br>')}`;
   html += `<br><span style="opacity:.75">plot: ${r.pts[i].slice(0, r.strip?1:r.dims).map(v=>v.toFixed(2)).join(', ')}</span>`;
-  if (r.q) html += `<br>${r.q.posterior(r.pts[i]).map((p,k) => `P(${esc(r.used[k])}) = ${p.toFixed(2)}`).join('<br>')}`;
+  if (r.clf) html += `<br>${r.clf.posterior(r.pts[i].slice(0, r.clf.models[0].mean.length)).map((p,k) => `P(${esc(r.used[k])}) = ${p.toFixed(2)}`).join('<br>')}`;
   tip.innerHTML = html; tip.hidden = false;
   tip.style.left = Math.max(0, x > box.width/2 ? x-tip.offsetWidth-12 : x+12)+'px';
   tip.style.top = Math.max(0, Math.min(y+10, box.height-tip.offsetHeight))+'px';
@@ -892,7 +907,7 @@ function init(){
   let timer;
   window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { draw(); renderThumbs(); }, 150); });
 
-  setMethod('pca', false);
+  setMethod('lda', false);
   pick('flowers');
 }
 init();
