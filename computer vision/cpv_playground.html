@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computer Vision Playground: Interactive CNN Demonstration</title>
+<style>
+:root{--blue:#2563eb;--blue-soft:#eff6ff;--orange:#ea580c;--ink:#111827;--mute:#6b7280;--line:#e5e7eb;--bg:#fff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:20px}h2{font-size:17px;margin-bottom:6px}h3{font-size:14px;margin:4px 0 6px}
+.mute{color:var(--mute);font-size:12.5px}
+main{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;padding:16px 20px;max-width:1400px;margin:0 auto}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px;background:#fff;min-width:0}
+aside .card{position:sticky;top:10px}
+button,select{font:inherit;border:1px solid #d1d5db;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;color:var(--ink)}
+button:hover:not(:disabled){border-color:var(--blue)}
+button:disabled{opacity:.45;cursor:default}
+button.primary,button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+input[type=range]{accent-color:var(--blue);vertical-align:middle}
+#drop{border:2px dashed #cbd5e1;border-radius:10px;padding:14px;text-align:center;cursor:pointer}
+#drop.over{border-color:var(--blue);background:var(--blue-soft)}
+#preview{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;margin-top:10px;display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.err{color:#b91c1c;font-size:13px;margin-top:6px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.badge{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa}
+.badge.ok{background:var(--blue-soft);color:#1e40af;border-color:#bfdbfe}
+.note{border-left:3px solid var(--blue);background:var(--blue-soft);padding:8px 12px;border-radius:0 8px 8px 0;margin:8px 0}
+#steps{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px}
+#steps button{white-space:nowrap;font-size:12px;padding:5px 9px}
+.maps{display:flex;flex-wrap:wrap;gap:10px}
+.map{text-align:center;font-size:12px;color:var(--mute)}
+.map canvas{display:block;border:2px solid var(--line);border-radius:4px;image-rendering:pixelated;cursor:crosshair;max-width:100%;height:auto}
+.map.sel canvas{border-color:var(--blue)}
+.scroll{overflow:auto;max-height:320px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;font:11px ui-monospace,Consolas,monospace}
+td,th{border:1px solid var(--line);padding:2px 5px;text-align:right;min-width:36px;white-space:nowrap}
+th{background:#f9fafb;position:sticky;top:0;font-weight:600}
+td.sel{outline:2px solid #111827;outline-offset:-2px}
+.matrix td{cursor:pointer}
+.calc{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.calc table td{font-size:12px;padding:4px 7px}
+pre{font:12px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;background:#f9fafb;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.explain b{display:block;color:var(--blue);font-size:12px;text-transform:uppercase}
+.bar{display:grid;grid-template-columns:140px 1fr 62px;gap:8px;align-items:center;font-size:12.5px;margin:3px 0}
+.bar i{display:block;height:12px;background:var(--blue);border-radius:3px}
+.views{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.views canvas,#detCanvas{width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+#detCanvas{max-width:560px;display:block}
+svg{width:100%;height:auto;max-width:720px;display:block}
+svg .n{cursor:pointer}
+.hide{display:none}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr);padding:10px}aside .card{position:static}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Computer Vision Playground</h1>
+  <div class="mute">A computer does not see a picture. It receives numbers, filters them, and turns the resulting features into scores. Everything here is computed in your browser.</div>
+</header>
+<main>
+<aside>
+  <div class="card">
+    <h2>Image input</h2>
+    <div id="drop" tabindex="0" role="button">Drop a PNG or JPG here<br><span class="mute">or click to choose (max 15 MB)</span></div>
+    <input type="file" id="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden>
+    <div class="err" id="err" role="alert"></div>
+    <canvas id="preview" width="256" height="256"></canvas>
+    <div class="mute" id="info"></div>
+    <h3 style="margin-top:10px">Samples</h3>
+    <div class="row" id="samples"></div>
+    <h3>CNN input size</h3>
+    <div class="row">
+      <select id="size"><option value="32">32 × 32</option><option value="48">48 × 48</option><option value="64">64 × 64</option></select>
+      <select id="fit" aria-label="Resize mode"><option value="pad">Fit and pad</option><option value="crop">Center crop</option><option value="stretch">Stretch</option></select>
+    </div>
+  </div>
+</aside>
+
+<section style="min-width:0">
+  <div class="tabs" id="tabs">
+    <button data-tab="cnn" class="on">CNN Playground</button>
+    <button data-tab="cls">A. Classification</button>
+    <button data-tab="det">B. Object Detection</button>
+    <button data-tab="seg">C. Segmentation</button>
+  </div>
+
+  <!-- CNN PLAYGROUND -->
+  <div data-panel="cnn">
+    <div class="card">
+      <h3>Layer 1 filters <span class="mute">(each checked filter produces one output channel)</span></h3>
+      <div class="row" id="filters"></div>
+      <div id="steps"></div>
+      <div class="row">
+        <button id="prev">⏮ Previous</button>
+        <button id="play" class="primary">▶ Play</button>
+        <button id="pause">⏸ Pause</button>
+        <button id="next">Next ⏭</button>
+        <button id="reset">↺ Reset</button>
+        <label class="mute">Speed <input type="range" id="speed" min="0" max="100" value="35"></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2 id="stageTitle"></h2>
+      <div class="mute" id="stageDims"></div>
+      <div id="stage" style="margin-top:10px"></div>
+    </div>
+    <div class="card" id="matrixCard">
+      <div class="row" style="margin-top:0"><h3>Numerical matrix</h3><select id="matSel"></select><span class="mute">Click a cell to inspect it.</span></div>
+      <div class="scroll"><table class="matrix" id="matrix"></table></div>
+    </div>
+    <div class="card"><div class="explain" id="explain"></div></div>
+  </div>
+
+  <!-- CLASSIFICATION -->
+  <div data-panel="cls" class="hide">
+    <div class="card">
+      <h2>Image classification: one label for the whole image</h2>
+      <p>The CNN turns the image into features, then fully connected layers turn the features into one score per class.</p>
+      <div class="row"><span class="badge" data-badge></span><button class="primary" data-train>Train on synthetic shapes</button><span class="mute" data-trainmsg></span></div>
+      <div class="note">This is a toy network, not a real trained vision model. The convolution filters are fixed by hand. Training only fits the fully connected layers to computer-drawn circles, squares, triangles, crosses, stripes and checkerboards. It cannot recognize photos of real objects, and it will still pick one of its 7 classes for them.</div>
+    </div>
+    <div class="card"><h3>Top-5 predictions</h3><div id="top5"></div></div>
+    <div class="card"><h3>Extracted features (final feature maps)</h3><div class="maps" id="clsMaps"></div><h3 style="margin-top:10px">Mean activation per channel</h3><div id="clsFeat"></div></div>
+  </div>
+
+  <!-- DETECTION -->
+  <div data-panel="det" class="hide">
+    <div class="card">
+      <h2>Object detection: what is it, and where is it?</h2>
+      <p><b>Localization</b> proposes a box (where). <b>Classification</b> labels the pixels inside each box (what).</p>
+      <div class="note">Simplified demonstration. Boxes come from classical image processing: pixels that differ from the border color are grouped into connected regions. Real detectors (YOLO, Faster R-CNN) <i>learn</i> to predict boxes. Each crop is then passed through the toy CNN above.</div>
+      <div class="row"><span class="badge" data-badge></span><button class="primary" data-train>Train on synthetic shapes</button><span class="mute" data-trainmsg></span></div>
+      <div class="row"><label>Color difference threshold <input type="range" id="thr" min="5" max="60" value="18"> <b id="thrV"></b></label>
+      <label>Minimum area <input type="range" id="area" min="1" max="100" value="10"> <b id="areaV"></b></label></div>
+    </div>
+    <div class="card"><canvas id="detCanvas"></canvas><div class="scroll" style="margin-top:10px"><table id="detTable"></table></div></div>
+  </div>
+
+  <!-- SEGMENTATION -->
+  <div data-panel="seg" class="hide">
+    <div class="card">
+      <h2>Image segmentation: one label per pixel</h2>
+      <p>Every pixel is assigned to a class, producing a mask the same shape as the image.</p>
+      <div class="note">Simplified demonstration. Pixels are grouped by color with k-means clustering. The groups have no meaning such as "sky" or "car". Real segmentation networks (U-Net, DeepLab) learn those meanings from labeled data.</div>
+      <div class="row"><label>Segments (k) <input type="range" id="k" min="2" max="6" value="3"> <b id="kV"></b></label>
+      <label>Overlay opacity <input type="range" id="alpha" min="0" max="100" value="55"> <b id="alphaV"></b></label></div>
+      <div id="legend" class="row"></div>
+    </div>
+    <div class="card views">
+      <div><h3>Original</h3><canvas id="segO"></canvas></div>
+      <div><h3>Mask</h3><canvas id="segM"></canvas></div>
+      <div><h3>Overlay</h3><canvas id="segV"></canvas></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script id="math">
+/* ================= Pure math operations ================= */
+const KERNELS = {
+  vertical:  {name:'Vertical edge',   k:[-1,0,1,-1,0,1,-1,0,1]},
+  horizontal:{name:'Horizontal edge', k:[-1,-1,-1,0,0,0,1,1,1]},
+  sobelX:    {name:'Sobel X',         k:[-1,0,1,-2,0,2,-1,0,1]},
+  sobelY:    {name:'Sobel Y',         k:[-1,-2,-1,0,0,0,1,2,1]},
+  sharpen:   {name:'Sharpen',         k:[0,-1,0,-1,5,-1,0,-1,0]},
+  identity:  {name:'Identity',        k:[0,0,0,0,1,0,0,0,0]}
+};
+const PATTERNS = [
+  ['Corner ↖',[1,1,1,1,-1,-1,1,-1,-1]], ['Corner ↘',[-1,-1,1,-1,-1,1,1,1,1]],
+  ['Diagonal \\',[2,-1,-1,-1,2,-1,-1,-1,2]], ['Diagonal /',[-1,-1,2,-1,2,-1,2,-1,-1]],
+  ['Junction +',[-1,2,-1,2,0,2,-1,2,-1]], ['Spot',[-1,-1,-1,-1,8,-1,-1,-1,-1]],
+  ['Long vertical',[-1,2,-1,-1,2,-1,-1,2,-1]], ['Long horizontal',[-1,-1,-1,2,2,2,-1,-1,-1]],
+  ['Average',[1,1,1,1,1,1,1,1,1]], ['Ring',[1,1,1,1,-8,1,1,1,1]],
+  ['Top heavy',[1,1,1,0,0,0,-1,-1,-1]], ['Left heavy',[1,0,-1,1,0,-1,1,0,-1]]
+];
+const CLASSES = ['Circle','Square','Triangle','Cross','Vertical stripes','Horizontal stripes','Checkerboard'];
+
+function rng(seed){return()=>{seed=(seed+0x6D2B79F5)|0;let t=Math.imul(seed^seed>>>15,1|seed);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}}
+function map2d(w,h,d){return{w,h,d:d||new Float32Array(w*h)}}
+function toGray(rgba,w,h){const m=map2d(w,h);for(let i=0;i<w*h;i++)m.d[i]=(0.299*rgba[4*i]+0.587*rgba[4*i+1]+0.114*rgba[4*i+2])/255;return m}
+/* weights[c] is the 3x3 kernel for input channel c. Valid padding, stride 1. */
+function conv2d(inputs,weights,bias=0){
+  const W=inputs[0].w,H=inputs[0].h,out=map2d(W-2,H-2);
+  for(let y=0;y<out.h;y++)for(let x=0;x<out.w;x++){
+    let s=bias;
+    for(let c=0;c<inputs.length;c++){const d=inputs[c].d,k=weights[c];
+      for(let j=0;j<3;j++)for(let i=0;i<3;i++)s+=d[(y+j)*W+x+i]*k[j*3+i];}
+    out.d[y*out.w+x]=s;
+  }
+  return out;
+}
+function relu(m){return map2d(m.w,m.h,m.d.map(v=>Math.max(0,v)))}
+function maxPool(m){
+  const o=map2d(m.w>>1,m.h>>1);
+  for(let y=0;y<o.h;y++)for(let x=0;x<o.w;x++){const i=2*y*m.w+2*x;o.d[y*o.w+x]=Math.max(m.d[i],m.d[i+1],m.d[i+m.w],m.d[i+m.w+1])}
+  return o;
+}
+function flatten(maps){const n=maps[0].d.length,v=new Float32Array(n*maps.length);maps.forEach((m,c)=>v.set(m.d,c*n));return v}
+/* Scale a vector to unit root-mean-square so image contrast does not saturate softmax */
+function rmsNorm(v){let s=0;for(const a of v)s+=a*a;const r=Math.sqrt(s/v.length)||1;return v.map(a=>a/r)}
+function softmax(z){const m=Math.max(...z),e=z.map(v=>Math.exp(v-m)),s=e.reduce((a,b)=>a+b,0);return e.map(v=>v/s)}
+function dense(x,W,b){return W.map((w,j)=>{let s=b[j];for(let i=0;i<x.length;i++)s+=w[i]*x[i];return s})}
+/* Layer 2 weights: a fixed spatial pattern mixed across input channels with seeded strengths */
+function makeConv2(nIn){
+  const count=Math.min(12,Math.max(8,nIn*2)),r=rng(11);
+  return PATTERNS.slice(0,count).map(([name,p])=>({name,w:Array.from({length:nIn},()=>{const mix=(0.3+r())/nIn;return p.map(v=>v*mix/3)})}));
+}
+function forward(gray,keys){
+  const c1=keys.map(k=>conv2d([gray],[KERNELS[k].k])),r1=c1.map(relu),p1=r1.map(maxPool);
+  const f2=makeConv2(keys.length),c2=f2.map(f=>conv2d(p1,f.w)),r2=c2.map(relu),p2=r2.map(maxPool);
+  return{gray,keys,c1,r1,p1,f2,c2,r2,p2,flat:flatten(p2)};
+}
+function initNet(D,H=16,C=CLASSES.length,seed=5){
+  const r=rng(seed),g=()=>Math.sqrt(-2*Math.log(r()+1e-12))*Math.cos(2*Math.PI*r());
+  const layer=(n,m)=>Array.from({length:n},()=>Float32Array.from({length:m},()=>g()*Math.sqrt(1/m)));
+  return{W1:layer(H,D),b1:new Array(H).fill(0.1),W2:layer(C,H),b2:new Array(C).fill(0),trained:false};
+}
+function predict(net,flat){
+  const x=rmsNorm(flat),z1=dense(x,net.W1,net.b1),h=z1.map(v=>Math.max(0,v)),z2=dense(h,net.W2,net.b2);
+  return{x,z1,h,z2,p:softmax(z2)};
+}
+function trainStep(net,flat,label,lr){
+  const o=predict(net,flat),dz=o.p.map((p,i)=>p-(i===label?1:0));
+  const dh=o.h.map((h,j)=>h>0?dz.reduce((s,d,c)=>s+d*net.W2[c][j],0):0);
+  dz.forEach((d,c)=>{for(let j=0;j<o.h.length;j++)net.W2[c][j]-=lr*d*o.h[j];net.b2[c]-=lr*d});
+  dh.forEach((d,j)=>{if(!d)return;const w=net.W1[j],s=lr*d/8;for(let i=0;i<w.length;i++)w[i]-=s*o.x[i];net.b1[j]-=lr*d});
+  return -Math.log(o.p[label]+1e-12);
+}
+/* Synthetic training image: returns a grayscale map */
+function synthShape(cls,N,r){
+  const m=map2d(N,N),dark=r()<0.65,bg=dark?0.8+r()*0.2:r()*0.2,fg=dark?r()*0.55:0.5+r()*0.5;
+  const R=N*(0.28+r()*0.18),cx=N/2+(r()-0.5)*N*0.12,cy=N/2+(r()-0.5)*N*0.12,P=N/(3+Math.floor(r()*3)),off=r()*P*2;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const dx=x-cx,dy=y-cy;let on=false;
+    if(cls===0)on=dx*dx+dy*dy<R*R;
+    if(cls===1)on=Math.abs(dx)<R*0.85&&Math.abs(dy)<R*0.85;
+    if(cls===2)on=dy>-R&&dy<R*0.8&&Math.abs(dx)<(dy+R)*0.58;
+    if(cls===3)on=(Math.abs(dx)<R*0.28&&Math.abs(dy)<R)||(Math.abs(dy)<R*0.28&&Math.abs(dx)<R);
+    if(cls===4)on=Math.floor((x+off)/P*2)%2===0;
+    if(cls===5)on=Math.floor((y+off)/P*2)%2===0;
+    if(cls===6)on=(Math.floor((x+off)/P*1.5)+Math.floor((y+off)/P*1.5))%2===0;
+    m.d[y*N+x]=Math.min(1,Math.max(0,(on?fg:bg)+(r()-0.5)*0.04));
+  }
+  return m;
+}
+/* k-means on RGB pixels with farthest-point initialisation */
+function kmeans(rgba,n,k){
+  const px=i=>[rgba[4*i],rgba[4*i+1],rgba[4*i+2]],dist=(a,i)=>(a[0]-rgba[4*i])**2+(a[1]-rgba[4*i+1])**2+(a[2]-rgba[4*i+2])**2;
+  const C=[px(0)],near=new Float64Array(n).fill(Infinity);
+  while(C.length<k){let best=0;for(let i=0;i<n;i++){near[i]=Math.min(near[i],dist(C[C.length-1],i));if(near[i]>near[best])best=i}C.push(px(best))}
+  const lab=new Uint8Array(n);
+  for(let it=0;it<12;it++){
+    const s=C.map(()=>[0,0,0,0]);
+    for(let i=0;i<n;i++){let b=0,bd=Infinity;for(let c=0;c<k;c++){const d=dist(C[c],i);if(d<bd){bd=d;b=c}}lab[i]=b;const t=s[b];t[0]+=rgba[4*i];t[1]+=rgba[4*i+1];t[2]+=rgba[4*i+2];t[3]++}
+    s.forEach((t,c)=>{if(t[3])C[c]=[t[0]/t[3],t[1]/t[3],t[2]/t[3]]});
+  }
+  return{lab,C};
+}
+/* Connected components of a binary mask (4-neighbour flood fill) */
+function components(mask,w,h){
+  const seen=new Uint8Array(w*h),boxes=[];
+  for(let s=0;s<w*h;s++){
+    if(!mask[s]||seen[s])continue;
+    const st=[s];seen[s]=1;let x0=w,y0=h,x1=0,y1=0,n=0;
+    while(st.length){const i=st.pop(),x=i%w,y=(i/w)|0;n++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+      for(const j of[x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w])if(j>=0&&j<w*h&&mask[j]&&!seen[j]){seen[j]=1;st.push(j)}}
+    boxes.push({x:x0,y:y0,w:x1-x0+1,h:y1-y0+1,n});
+  }
+  return boxes;
+}
+</script>
+
+<script id="app">
+/* ================= State ================= */
+const $=id=>document.getElementById(id);
+const S={src:null,N:32,fit:'pad',keys:['vertical','horizontal','sobelY','sharpen'],stage:0,ch:0,inCh:0,sel:{x:0,y:0},
+  pos:null,playing:false,last:0,acc:0,wait:0,matKey:0,node:{layer:2,i:0},net:null,cnn:null,rgba:null,training:false};
+const STAGES=['RGB input','Grayscale','Conv 1','ReLU 1','Pool 1','Conv 2','ReLU 2','Pool 2','Flatten','Fully connected','Softmax'];
+const fmt=(v,d=2)=>(Math.abs(v)<0.005&&d===2?0:v).toFixed(d);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const newCanvas=(w,h)=>el('canvas',{width:w,height:h});
+
+/* ================= Image input ================= */
+function setError(msg){$('err').textContent=msg||''}
+async function loadFile(file){
+  setError('');
+  if(!file)return;
+  if(!/\.(png|jpe?g)$/i.test(file.name)&&!/^image\/(png|jpeg)$/.test(file.type))return setError('Only PNG and JPG/JPEG files are supported.');
+  if(file.size>15*1024*1024)return setError(`File is ${(file.size/1048576).toFixed(1)} MB. The limit is 15 MB.`);
+  if(!file.size)return setError('The file is empty.');
+  const url=URL.createObjectURL(file);
+  try{
+    const head=new Uint8Array(await file.slice(0,4).arrayBuffer());
+    const png=head[0]===0x89&&head[1]===0x50&&head[2]===0x4E&&head[3]===0x47,jpg=head[0]===0xFF&&head[1]===0xD8;
+    if(!png&&!jpg)throw new Error('signature');
+    const img=new Image();img.src=url;await img.decode();
+    setSource(img,img.naturalWidth,img.naturalHeight,`${file.name} · ${png?'PNG':'JPEG'} · ${file.size<1048576?(file.size/1024).toFixed(1)+' KB':(file.size/1048576).toFixed(2)+' MB'}`);
+  }catch(e){setError('This file could not be decoded as a PNG or JPEG image.')}
+  finally{URL.revokeObjectURL(url)}
+}
+/* Keep at most a 512px working copy; transparency is composited onto white */
+function setSource(img,w,h,label){
+  if(!w||!h)return setError('The image has no pixels.');
+  const s=Math.min(1,512/Math.max(w,h)),c=newCanvas(Math.max(1,Math.round(w*s)),Math.max(1,Math.round(h*s))),x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+  S.src=c;
+  const p=$('preview');p.width=c.width;p.height=c.height;p.getContext('2d').drawImage(c,0,0);
+  $('info').textContent=`${label} · ${w} × ${h} px${s<1?` (processed at ${c.width} × ${c.height})`:''}`;
+  recompute();
+}
+function borderColor(c){
+  const{width:w,height:h}=c,d=c.getContext('2d').getImageData(0,0,w,h).data,ch=[[],[],[]];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x+=(y===0||y===h-1)?1:Math.max(1,w-1)){const i=4*(y*w+x);for(let k=0;k<3;k++)ch[k].push(d[i+k])}
+  return ch.map(a=>a.sort((p,q)=>p-q)[a.length>>1]);
+}
+function resizeToInput(src,N,fit){
+  const c=newCanvas(N,N),x=c.getContext('2d',{willReadFrequently:true}),w=src.width,h=src.height;
+  x.imageSmoothingQuality='high';
+  x.fillStyle=`rgb(${borderColor(src)})`;x.fillRect(0,0,N,N);
+  if(fit==='stretch')x.drawImage(src,0,0,N,N);
+  else if(fit==='crop'){const s=Math.min(w,h);x.drawImage(src,(w-s)/2,(h-s)/2,s,s,0,0,N,N)}
+  else{const s=N/Math.max(w,h);x.drawImage(src,(N-w*s)/2,(N-h*s)/2,w*s,h*s)}
+  return x.getImageData(0,0,N,N).data;
+}
+const SAMPLES={
+  Shapes(x){x.fillStyle='#f8fafc';x.fillRect(0,0,320,240);x.fillStyle='#1d4ed8';x.beginPath();x.arc(70,75,45,0,7);x.fill();x.fillStyle='#dc2626';x.fillRect(180,35,85,85);x.fillStyle='#15803d';x.beginPath();x.moveTo(150,130);x.lineTo(205,220);x.lineTo(95,220);x.fill()},
+  Circle(x){x.fillStyle='#fff';x.fillRect(0,0,256,256);x.fillStyle='#111';x.beginPath();x.arc(128,128,82,0,7);x.fill()},
+  Stripes(x){x.fillStyle='#fff';x.fillRect(0,0,256,256);x.fillStyle='#1f2937';for(let i=0;i<256;i+=64)x.fillRect(i,0,32,256)},
+  Checker(x){for(let i=0;i<8;i++)for(let j=0;j<8;j++){x.fillStyle=(i+j)%2?'#111':'#eee';x.fillRect(i*32,j*32,32,32)}},
+  House(x){x.fillStyle='#93c5fd';x.fillRect(0,0,320,240);x.fillStyle='#4d7c0f';x.fillRect(0,175,320,65);x.fillStyle='#fde68a';x.fillRect(85,100,140,100);x.fillStyle='#b91c1c';x.beginPath();x.moveTo(70,102);x.lineTo(155,35);x.lineTo(240,102);x.fill();x.fillStyle='#78350f';x.fillRect(140,145,32,55);x.fillStyle='#1e3a8a';x.fillRect(100,125,28,28);x.fillRect(185,125,28,28);x.fillStyle='#facc15';x.beginPath();x.arc(275,45,24,0,7);x.fill()}
+};
+function useSample(name){
+  const wide=name==='Shapes'||name==='House',c=newCanvas(wide?320:256,wide?240:256);
+  SAMPLES[name](c.getContext('2d'));setError('');
+  setSource(c,c.width,c.height,`Sample: ${name}`);
+}
+
+/* ================= Pipeline ================= */
+function recompute(){
+  if(!S.src)return;
+  S.rgba=resizeToInput(S.src,S.N,S.fit);
+  S.cnn=forward(toGray(S.rgba,S.N,S.N),S.keys);
+  const D=S.cnn.flat.length,sig=S.N+'|'+S.keys.join();
+  /* Trained weights only make sense for the filters and input size they were trained with */
+  if(!S.net||S.net.sig!==sig){S.net=initNet(D);S.net.sig=sig}
+  S.ch=0;S.inCh=0;S.node={layer:2,i:predict(S.net,S.cnn.flat).p.reduce((b,v,i,a)=>v>a[b]?i:b,0)};
+  stopPlay();enterStage(S.stage);
+  renderClassification();renderDetection();renderSegmentation();
+}
+function stageInfo(i){
+  const c=S.cnn,N=S.N,n=S.keys.length,m=c.f2.length,a=c.c1[0].w,b=c.p1[0].w,d=c.c2[0].w,e=c.p2[0].w;
+  return[
+    [`${S.src.width}×${S.src.height}×3`,`${N}×${N}×3`],[`${N}×${N}×3`,`${N}×${N}×1`],
+    [`${N}×${N}×1`,`${a}×${a}×${n}`],[`${a}×${a}×${n}`,`${a}×${a}×${n}`],[`${a}×${a}×${n}`,`${b}×${b}×${n}`],
+    [`${b}×${b}×${n}`,`${d}×${d}×${m}`],[`${d}×${d}×${m}`,`${d}×${d}×${m}`],[`${d}×${d}×${m}`,`${e}×${e}×${m}`],
+    [`${e}×${e}×${m}`,`${c.flat.length}`],[`${c.flat.length}`,`16 → ${CLASSES.length}`],[`${CLASSES.length} logits`,`${CLASSES.length} probabilities`]
+  ][i];
+}
+/* Describes the input maps, output maps and window type of a stage */
+function stageData(i=S.stage){
+  const c=S.cnn,f1=S.keys.map(k=>KERNELS[k].name),f2=c.f2.map(f=>f.name);
+  return{
+    2:{type:'conv',ins:[c.gray],inNames:['Grayscale'],outs:c.c1,names:f1},
+    3:{type:'relu',ins:c.c1,inNames:f1,outs:c.r1,names:f1},
+    4:{type:'pool',ins:c.r1,inNames:f1,outs:c.p1,names:f1},
+    5:{type:'conv',ins:c.p1,inNames:f1,outs:c.c2,names:f2},
+    6:{type:'relu',ins:c.c2,inNames:f2,outs:c.r2,names:f2},
+    7:{type:'pool',ins:c.r2,inNames:f2,outs:c.p2,names:f2}
+  }[i];
+}
+function channelMap(c){const m=map2d(S.N,S.N);for(let i=0;i<m.d.length;i++)m.d[i]=S.rgba[4*i+c]/255;return m}
+function matrices(){
+  const i=S.stage,c=S.cnn;
+  if(i===0)return['Red','Green','Blue'].map((n,k)=>({name:n+' channel',m:channelMap(k)}));
+  if(i===1)return[{name:'Grayscale',m:c.gray}];
+  const d=stageData();
+  if(d)return[...d.outs.map((m,k)=>({name:'Output: '+d.names[k],m,out:k})),...d.ins.map((m,k)=>({name:'Input: '+d.inNames[k],m,inp:k}))];
+  return[];
+}
+
+/* ================= Drawing ================= */
+function color(v,max,mode){
+  if(mode==='gray'){const g=Math.round(v*255);return[g,g,g]}
+  if(mode==='r'||mode==='g'||mode==='b'){const a=[0,0,0];a['rgb'.indexOf(mode)]=Math.round(v*255);return a}
+  if(mode==='relu'&&v<=0)return[229,231,235];
+  const t=max?Math.min(1,Math.abs(v)/max):0,to=v>=0?[29,78,216]:[234,88,12];
+  return to.map(c=>Math.round(255+(c-255)*t));
+}
+const maxAbs=m=>{let s=0;for(const v of m.d)s=Math.max(s,Math.abs(v));return s};
+/* opt: mode, reveal (cells shown), win {x,y,s}, max */
+function paint(cv,m,opt={}){
+  const off=newCanvas(m.w,m.h),ox=off.getContext('2d'),im=ox.createImageData(m.w,m.h),max=opt.max??maxAbs(m);
+  for(let i=0;i<m.d.length;i++){
+    const rgb=(opt.reveal!=null&&i>opt.reveal)?[249,250,251]:color(m.d[i],max,opt.mode);
+    im.data.set([...rgb,255],4*i);
+  }
+  ox.putImageData(im,0,0);
+  const x=cv.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(off,0,0,cv.width,cv.height);
+  if(opt.win){const u=cv.width/m.w,v=cv.height/m.h;
+    x.lineWidth=4;x.strokeStyle='#fff';x.strokeRect(opt.win.x*u,opt.win.y*v,opt.win.s*u,opt.win.s*v);
+    x.lineWidth=2;x.strokeStyle='#dc2626';x.strokeRect(opt.win.x*u,opt.win.y*v,opt.win.s*u,opt.win.s*v)}
+}
+function mapCard(m,label,opt={},size=200,onClick){
+  const cv=newCanvas(size,size),d=el('div',{className:'map'+(opt.selected?' sel':'')},cv,label);
+  paint(cv,m,opt);
+  if(onClick)cv.onclick=e=>{const r=cv.getBoundingClientRect();onClick(Math.min(m.w-1,Math.floor((e.clientX-r.left)/r.width*m.w)),Math.min(m.h-1,Math.floor((e.clientY-r.top)/r.height*m.h)))};
+  return d;
+}
+function miniTable(vals,cols,bg){
+  const t=el('table');
+  for(let r=0;r<vals.length/cols;r++){const tr=t.insertRow();for(let c=0;c<cols;c++){const td=tr.insertCell(),v=vals[r*cols+c];td.textContent=Number.isInteger(v)?v:fmt(v);if(bg)td.style.background=bg(v)}}
+  return t;
+}
+
+/* ================= Stage views ================= */
+function enterStage(i){
+  S.stage=i;S.pos=null;S.acc=0;S.wait=0;
+  const d=S.cnn&&stageData();
+  if(d){S.ch=Math.min(S.ch,d.outs.length-1);S.inCh=d.type==='conv'?Math.min(S.inCh,d.ins.length-1):S.ch;S.sel={x:d.outs[0].w>>1,y:d.outs[0].h>>1}}
+  else S.sel={x:S.N>>1,y:S.N>>1};
+  S.matKey=(d&&d.type!=='conv')?S.ch:0;
+  renderAll();
+}
+function renderAll(){
+  if(!S.cnn)return;
+  [...$('steps').children].forEach((b,i)=>b.classList.toggle('on',i===S.stage));
+  const bar=$('steps'),cur=bar.children[S.stage];
+  bar.scrollLeft+=cur.getBoundingClientRect().left-bar.getBoundingClientRect().left-(bar.clientWidth-cur.clientWidth)/2;
+  const io=stageInfo(S.stage);
+  $('stageTitle').textContent=`Step ${S.stage+1} of ${STAGES.length}: ${STAGES[S.stage]}`;
+  $('stageDims').textContent=`Input ${io[0]}  →  Output ${io[1]}`;
+  $('prev').disabled=S.stage===0;$('next').disabled=S.stage===STAGES.length-1;
+  $('play').disabled=S.playing;$('pause').disabled=!S.playing;
+  renderStage();renderMatrix();renderExplain();
+}
+function renderStage(){
+  const box=$('stage');box.replaceChildren();
+  const i=S.stage,c=S.cnn,pick=(x,y)=>{S.sel={x,y};S.pos=null;stopPlay();renderAll()};
+  if(i<2){
+    const rgb=newCanvas(220,220),t=newCanvas(S.N,S.N),tx=t.getContext('2d');
+    tx.putImageData(new ImageData(new Uint8ClampedArray(S.rgba),S.N,S.N),0,0);
+    const rx=rgb.getContext('2d');rx.imageSmoothingEnabled=false;rx.drawImage(t,0,0,220,220);
+    const row=el('div',{className:'maps'},el('div',{className:'map'},rgb,`Resized ${S.N}×${S.N}`));
+    if(i===0)['r','g','b'].forEach((m,k)=>row.append(mapCard(channelMap(k),['Red','Green','Blue'][k],{mode:m},150,pick)));
+    else row.append(mapCard(c.gray,'Grayscale',{mode:'gray',win:{...S.sel,s:1}},220,pick));
+    const p=4*(S.sel.y*S.N+S.sel.x),[R,G,B]=[S.rgba[p],S.rgba[p+1],S.rgba[p+2]];
+    box.append(row,el('pre',{textContent:`Pixel (row ${S.sel.y}, col ${S.sel.x}): R=${R} G=${G} B=${B}`+(i?`\nGray = 0.299×${R} + 0.587×${G} + 0.114×${B} = ${fmt(0.299*R+0.587*G+0.114*B)}\nScaled to 0–1: ${fmt(c.gray.d[S.sel.y*S.N+S.sel.x],3)}`:'\nThe computer stores three numbers (0–255) for every pixel.')}));
+    return;
+  }
+  const d=stageData();
+  if(d){
+    const chips=el('div',{className:'row'},el('span',{className:'mute',textContent:'Output channel:'}));
+    d.names.forEach((n,k)=>chips.append(el('button',{textContent:n,className:k===S.ch?'on':'',onclick:()=>{S.ch=k;if(d.type!=='conv')S.inCh=k;S.matKey=k;renderAll()}})));
+    box.append(chips);
+    if(d.type==='conv'&&d.ins.length>1){
+      const s=el('select',{onchange:e=>{S.inCh=+e.target.value;updateLive()}});
+      d.inNames.forEach((n,k)=>s.append(new Option(n,k,false,k===S.inCh)));
+      box.append(el('div',{className:'row'},el('span',{className:'mute',textContent:'Input channel shown:'}),s));
+    }
+    const inCv=newCanvas(250,250),outCv=newCanvas(250,250);inCv.id='inCv';outCv.id='outCv';
+    outCv.onclick=e=>{const r=outCv.getBoundingClientRect(),o=d.outs[0];pick(Math.min(o.w-1,Math.floor((e.clientX-r.left)/r.width*o.w)),Math.min(o.h-1,Math.floor((e.clientY-r.top)/r.height*o.h)))};
+    box.append(el('div',{className:'maps'},el('div',{className:'map'},inCv,el('span',{id:'inLab'})),el('div',{className:'map sel'},outCv,el('span',{id:'outLab'}))),
+      el('div',{id:'calc',style:'margin-top:8px'}),
+      el('div',{className:'mute',textContent:'Blue = positive, orange = negative, white = near zero.'+(i===3||i===6?' Gray = exactly zero after ReLU.':'')+' Click the output map to inspect a position.'}),
+      el('h3',{textContent:'All output channels, side by side',style:'margin-top:10px'}));
+    const all=el('div',{className:'maps'});
+    d.outs.forEach((m,k)=>all.append(mapCard(m,`${d.names[k]} (${m.w}×${m.h})`,{mode:d.type==='conv'?'':'relu',selected:k===S.ch},110,()=>{S.ch=k;if(d.type!=='conv')S.inCh=k;S.matKey=k;renderAll()})));
+    box.append(all);updateLive();return;
+  }
+  if(i===8){
+    const v=c.flat,cv=newCanvas(Math.min(v.length,1600),40),x=cv.getContext('2d'),mx=Math.max(...v)||1;
+    cv.style.width='100%';cv.style.height='40px';
+    for(let k=0;k<cv.width;k++){x.fillStyle=`rgb(${color(v[k],mx,'relu')})`;x.fillRect(k,0,1,40)}
+    const nonzero=v.filter(a=>a>0).length,maps=el('div',{className:'maps'});
+    c.p2.forEach((m,k)=>maps.append(mapCard(m,c.f2[k].name,{mode:'relu'},90)));
+    box.append(maps,el('h3',{textContent:'↓ unroll channel by channel, row by row',style:'margin-top:10px'}),cv,
+      el('pre',{textContent:`Length = ${c.p2[0].w} × ${c.p2[0].h} × ${c.p2.length} = ${v.length}   (${nonzero} positive values)\nFirst 24: [${Array.from(v.slice(0,24),a=>fmt(a)).join(', ')}, …]`}));
+    return;
+  }
+  renderDense(box,i);
+}
+/* Draws the current window on the input, the partial output and the worked calculation */
+function updateLive(){
+  const d=stageData();if(!d||!$('inCv'))return;
+  const o=d.outs[S.ch],total=o.w*o.h,live=S.pos!=null&&S.pos<total;
+  const x=live?S.pos%o.w:S.sel.x,y=live?(S.pos/o.w)|0:S.sel.y,idx=y*o.w+x;
+  const inK=d.type==='conv'?S.inCh:S.ch,inp=d.ins[inK];
+  const win=d.type==='conv'?{x,y,s:3}:d.type==='pool'?{x:2*x,y:2*y,s:2}:{x,y,s:1};
+  const gray=S.stage===2;
+  paint($('inCv'),inp,{mode:gray?'gray':(d.type==='pool'?'relu':''),win});
+  paint($('outCv'),o,{mode:d.type==='conv'?'':'relu',reveal:live?S.pos:null,win:{x,y,s:1}});
+  $('inLab').textContent=`Input: ${d.inNames[inK]} (${inp.w}×${inp.h})`;
+  $('outLab').textContent=`Output: ${d.names[S.ch]} (${o.w}×${o.h})`;
+  const calc=$('calc');calc.replaceChildren();
+  const bg=v=>`rgb(${color(v,1.5,'')})`;
+  if(d.type==='conv'){
+    const w=S.stage===2?KERNELS[S.keys[S.ch]].k:S.cnn.f2[S.ch].w[inK];
+    const patch=[],prod=[];
+    for(let j=0;j<3;j++)for(let i=0;i<3;i++){const v=inp.d[(y+j)*inp.w+x+i];patch.push(v);prod.push(v*w[j*3+i])}
+    const part=prod.reduce((a,b)=>a+b,0);
+    calc.append(el('div',{className:'calc'},miniTable(patch,3),'⊙',miniTable(Array.from(w),3,bg),'=',miniTable(prod,3,bg)));
+    let text=`Output (row ${y}, col ${x}): sum of the 9 products = ${fmt(part,3)}`;
+    if(d.ins.length>1){
+      const parts=d.ins.map((m,c)=>{let s=0;for(let j=0;j<3;j++)for(let i=0;i<3;i++)s+=m.d[(y+j)*m.w+x+i]*S.cnn.f2[S.ch].w[c][j*3+i];return s});
+      text+=`  (channel "${d.inNames[inK]}" only)\nAll input channels: ${parts.map(v=>fmt(v,3)).join(' + ')} = ${fmt(o.d[idx],3)}`;
+    }
+    calc.append(el('pre',{textContent:text,style:'margin-top:6px'}));
+  }else if(d.type==='relu'){
+    calc.append(el('pre',{textContent:`Position (row ${y}, col ${x}): max(0, ${fmt(inp.d[idx],3)}) = ${fmt(o.d[idx],3)}${inp.d[idx]<0?'   ← negative value removed':''}`}));
+  }else{
+    const b=[0,1,inp.w,inp.w+1].map(k=>inp.d[2*y*inp.w+2*x+k]);
+    calc.append(el('div',{className:'calc'},miniTable(b,2,bg),'→ max →',miniTable([o.d[idx]],1,bg)),
+      el('pre',{textContent:`Output (row ${y}, col ${x}) = max(${b.map(v=>fmt(v)).join(', ')}) = ${fmt(o.d[idx],3)}`,style:'margin-top:6px'}));
+  }
+}
+function renderDense(box,stage){
+  const out=predict(S.net,S.cnn.flat);
+  box.append(el('span',{className:'badge'+(S.net.trained?' ok':''),textContent:S.net.trained?'Toy network: FC layers trained on synthetic shapes':'UNTRAINED: random weights. These scores are not a meaningful classification.'}));
+  if(stage===10){
+    const t=el('table'),head=t.insertRow();['Class','logit z','exp(z)','probability'].forEach(h=>head.append(el('th',{textContent:h})));
+    CLASSES.forEach((n,k)=>{const r=t.insertRow();[n,fmt(out.z2[k],3),Math.exp(out.z2[k]).toExponential(2),(out.p[k]*100).toFixed(2)+'%'].forEach(v=>r.insertCell().textContent=v)});
+    const bars=el('div');barList(bars,CLASSES.map((n,k)=>[n,out.p[k]]).sort((a,b)=>b[1]-a[1]));
+    box.append(el('div',{className:'scroll',style:'margin:8px 0'},t),el('h3',{textContent:'Final prediction scores'}),bars,el('div',{className:'mute',textContent:`Sum of probabilities = ${out.p.reduce((a,b)=>a+b,0).toFixed(3)}`}));
+    return;
+  }
+  const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','0 0 640 330');
+  const add=(tag,a,text)=>{const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;svg.append(e);return e};
+  const ys=(n,k)=>35+k*(270/(n-1)),X=[80,320,500];
+  const cols=[{n:8,v:out.x},{n:8,v:out.h},{n:CLASSES.length,v:out.p}];
+  for(let L=0;L<2;L++){const W=L?S.net.W2:S.net.W1;
+    for(let a=0;a<cols[L].n;a++)for(let b=0;b<cols[L+1].n;b++){const w=W[b][a],sel=S.node.layer===L+1&&S.node.i===b;
+      add('line',{x1:X[L],y1:ys(cols[L].n,a),x2:X[L+1],y2:ys(cols[L+1].n,b),stroke:w>=0?'#2563eb':'#ea580c','stroke-opacity':sel?.9:.12,'stroke-width':sel?1.8:1})}}
+  cols.forEach((col,L)=>{const mx=Math.max(...col.v)||1;
+    for(let k=0;k<col.n;k++){
+      const sel=S.node.layer===L&&S.node.i===k;
+      const c=add('circle',{cx:X[L],cy:ys(col.n,k),r:12,fill:`rgb(${color(col.v[k],mx,'')})`,stroke:sel?'#111827':'#2563eb','stroke-width':sel?3:1.2,class:L?'n':''});
+      if(L)c.onclick=()=>{S.node={layer:L,i:k};renderStage()};
+      add('text',{x:L===0?X[0]-20:X[L]+20,y:ys(col.n,k)+4,'font-size':11,'text-anchor':L===0?'end':'start'},L===0?`x${k}=${fmt(col.v[k])}`:L===1?fmt(col.v[k]):`${CLASSES[k]} ${(col.v[k]*100).toFixed(0)}%`);
+    }});
+  [`Inputs (8 of ${out.x.length})`,'Hidden (8 of 16), ReLU','Output, Softmax'].forEach((t,L)=>add('text',{x:X[L],y:14,'font-size':12,'font-weight':600,'text-anchor':'middle'},t));
+  const L=S.node.layer,j=S.node.i,input=L===1?out.x:out.h,w=(L===1?S.net.W1:S.net.W2)[j],b=(L===1?S.net.b1:S.net.b2)[j],z=(L===1?out.z1:out.z2)[j];
+  const terms=Array.from(input,(v,i)=>({i,v,w:w[i],p:v*w[i]})).sort((a,c)=>Math.abs(c.p)-Math.abs(a.p));
+  const top=terms.slice(0,4),rest=terms.slice(4).reduce((s,t)=>s+t.p,0),name=L===1?'x':'h';
+  box.append(svg,el('div',{className:'mute',textContent:'Click a hidden or output node to see its weighted sum. Blue lines are positive weights, orange are negative.'}),
+    el('pre',{textContent:`${L===1?'Hidden neuron '+j:'Output neuron "'+CLASSES[j]+'"'}: z = Σ(wᵢ·${name}ᵢ) + b\n`+top.map(t=>`  w${t.i}·${name}${t.i} = ${fmt(t.w,3)} × ${fmt(t.v,3)} = ${fmt(t.p,3)}`).join('\n')+`\n  (other ${terms.length-4} terms) = ${fmt(rest,3)}\n  bias b = ${fmt(b,3)}\n  z = ${fmt(z,3)}\n`+(L===1?`  ReLU: max(0, z) = ${fmt(out.h[j],3)}`:`  Softmax: probability = ${(out.p[j]*100).toFixed(2)}%`)+`\n\nx is the flattened vector divided by its root-mean-square.`}));
+}
+
+function renderMatrix(){
+  const list=matrices();
+  $('matrixCard').classList.toggle('hide',!list.length);
+  if(!list.length)return;
+  S.matKey=Math.min(S.matKey,list.length-1);
+  const sel=$('matSel');sel.replaceChildren(...list.map((o,k)=>new Option(o.name,k,false,k===S.matKey)));
+  const item=list[S.matKey],m=item.m,max=maxAbs(m),t=$('matrix');
+  const selCell=item.inp==null?S.sel:null;
+  const rows=['<tr><th></th>'+Array.from({length:m.w},(_,x)=>`<th>${x}</th>`).join('')+'</tr>'];
+  for(let y=0;y<m.h;y++){
+    let r=`<tr><th>${y}</th>`;
+    for(let x=0;x<m.w;x++){const v=m.d[y*m.w+x],rgb=S.stage<2?[255,255,255]:color(v,max*2.2,[3,4,6,7].includes(S.stage)?'relu':'');
+      r+=`<td data-x="${x}" data-y="${y}" style="background:rgb(${rgb})"${selCell&&selCell.x===x&&selCell.y===y?' class="sel"':''}>${S.stage===0?Math.round(v*255):fmt(v)}</td>`}
+    rows.push(r+'</tr>');
+  }
+  t.innerHTML=rows.join('');
+  t.onclick=e=>{const c=e.target.dataset;if(c.x==null||item.inp!=null)return;
+    S.sel={x:+c.x,y:+c.y};if(item.out!=null)S.ch=item.out;if(item.out!=null&&stageData().type!=='conv')S.inCh=item.out;
+    stopPlay();S.pos=null;const sc=t.parentElement,l=sc.scrollLeft,tp=sc.scrollTop;renderAll();sc.scrollLeft=l;sc.scrollTop=tp};
+}
+
+const EXPLAIN=[
+ ['Resizes the image and reads its red, green and blue values.','Networks need a fixed input shape, and smaller images are cheaper to process.','tensor[row][col][channel] ∈ 0…255','A pure red pixel is [255, 0, 0].'],
+ ['Merges three color channels into one brightness channel and scales it to 0–1.','It keeps shape and edges while cutting the data to a third. (Real CNNs often keep all three colors.)','Y = (0.299R + 0.587G + 0.114B) / 255','R=200, G=100, B=50 → 124.2 → 0.487'],
+ ['Slides a 3×3 kernel over the image. At each position it multiplies element by element and sums.','It detects local patterns, and the same weights are reused everywhere.','out[y][x] = Σᵢ Σⱼ in[y+j][x+i] · k[j][i]. Size: N → N−2 (no padding, stride 1). Like deep learning libraries, this does not flip the kernel.','Row [0, 0, 1] repeated 3 times with the vertical edge kernel → 3.'],
+ ['Replaces every negative value with zero.','Without a nonlinear step, stacked layers would collapse into one linear operation and could not model complex patterns.','f(x) = max(0, x)','[−2, −0.5, 0, 3] → [0, 0, 0, 3]'],
+ ['Keeps the largest value in each non-overlapping 2×2 block.','It shrinks the maps, saves computation and tolerates small shifts while keeping the strongest responses.','out[y][x] = max of the 2×2 block. Size: ⌊N/2⌋ (an odd last row or column is dropped).','[[1, 5], [2, 0]] → 5'],
+ ['Each filter has one 3×3 kernel per input channel. The results are added into one output map. There are now more channels than before.','Combining edge maps lets the network respond to corners, junctions and textures. In trained networks, deeper layers progress to parts and objects.','out = Σ_c (input_c ∗ kernel_c). These layer 2 weights are fixed by hand, not learned, so the pattern names are intentions rather than guarantees.','Channel sums 0.4 + 0.3 − 0.1 → 0.6'],
+ ['Applies ReLU again to the layer 2 maps.','It keeps only positive evidence for each combined pattern.','f(x) = max(0, x)','−1.2 → 0 and 0.8 → 0.8'],
+ ['A second 2×2 max pooling.','Each value now summarises a larger area of the original image (its receptive field grows).','Size: N → ⌊N/2⌋','A value here depends on a 10×10 patch of the CNN input.'],
+ ['Unrolls all final maps into one long list of numbers.','Fully connected layers take a vector, not a grid.','length = height × width × channels','Two 2×2 maps → a vector of 8 numbers.'],
+ ['Every neuron takes a weighted sum of all inputs, adds a bias and applies an activation.','It combines evidence from the whole image.','z = Σ wᵢxᵢ + b, then h = max(0, z)','w=[0.5, −1], x=[2, 0.5], b=0.1 → z = 0.6'],
+ ['Turns the raw scores (logits) into positive values that add up to 1.','It makes class scores comparable. A high value is not proof of correctness.','pᵢ = e^zᵢ / Σⱼ e^zⱼ','z = [2, 1, 0] → [0.665, 0.245, 0.090]']
+];
+function renderExplain(){
+  const io=stageInfo(S.stage),e=EXPLAIN[S.stage];
+  const items=[['What it does',e[0]],['Why it is needed',e[1]],['Math',e[2]],['Dimensions',`${io[0]} → ${io[1]}`],['Small example',e[3]]];
+  $('explain').replaceChildren(...items.map(([h,t])=>el('div',{},el('b',{textContent:h}),t)));
+}
+
+/* ================= Animation ================= */
+function stopPlay(){S.playing=false;if($('play')){$('play').disabled=false;$('pause').disabled=true}}
+function play(){
+  if(!S.cnn||S.playing)return;
+  if(S.stage===STAGES.length-1&&S.pos==null&&S.wait>0)enterStage(0);
+  S.playing=true;S.last=performance.now();
+  const d=stageData();
+  if(d&&(S.pos==null||S.pos>=d.outs[0].w*d.outs[0].h)){S.pos=0;S.acc=0;S.wait=0;updateLive()}
+  $('play').disabled=true;$('pause').disabled=false;
+  requestAnimationFrame(tick);
+}
+function tick(now){
+  if(!S.playing)return;
+  const dt=Math.min(100,Math.max(0,now-S.last))/1000;S.last=now;
+  const d=stageData(),total=d?d.outs[0].w*d.outs[0].h:0;
+  if(d&&S.pos!=null&&S.pos<total){
+    S.acc+=dt*Math.pow(10,S.speed/33);
+    const step=Math.floor(S.acc);
+    if(step){S.acc-=step;S.pos=Math.min(total,S.pos+step);if(S.pos>=total){S.sel={x:d.outs[0].w-1,y:d.outs[0].h-1};S.wait=0}updateLive()}
+  }else{
+    S.wait+=dt;
+    if(S.wait>(d?1:2.2)){
+      if(S.stage===STAGES.length-1){stopPlay();return}
+      enterStage(S.stage+1);
+      if(stageData()){S.pos=0;updateLive()}
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ================= Vision tasks ================= */
+function barList(box,rows){
+  const max=Math.max(...rows.map(r=>r[2]??r[1]),1e-9);
+  box.replaceChildren(...rows.map(([n,v,raw])=>el('div',{className:'bar'},el('span',{textContent:n}),
+    el('div',{},el('i',{style:`width:${raw==null?v*100:v/max*100}%`})),el('span',{textContent:raw==null?(v*100).toFixed(1)+'%':fmt(v,3)}))));
+}
+function updateBadges(){
+  const ok=S.net&&S.net.trained;
+  document.querySelectorAll('[data-badge]').forEach(b=>{b.textContent=ok?'Toy-trained on synthetic shapes':'UNTRAINED: random weights, scores are meaningless';b.className='badge'+(ok?' ok':'')});
+  document.querySelectorAll('[data-train]').forEach(b=>{b.disabled=S.training;b.textContent=ok?'Retrain':'Train on synthetic shapes'});
+  if(!ok&&!S.training)document.querySelectorAll('[data-trainmsg]').forEach(m=>m.textContent='');
+}
+async function train(){
+  if(S.training||!S.cnn)return;
+  S.training=true;updateBadges();
+  const sig=S.net.sig,keys=[...S.keys],N=S.N,r=rng(42),say=t=>document.querySelectorAll('[data-trainmsg]').forEach(m=>m.textContent=t);
+  const pause=()=>new Promise(res=>setTimeout(res));
+  say('Generating training images…');await pause();
+  const set=[],test=[];
+  for(let k=0;k<100;k++)for(let c=0;c<CLASSES.length;c++)(k<80?set:test).push({x:forward(synthShape(c,N,r),keys).flat,y:c});
+  const net=initNet(set[0].x.length);net.sig=sig;
+  const EPOCHS=30;
+  for(let e=0;e<EPOCHS;e++){
+    for(let i=set.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[set[i],set[j]]=[set[j],set[i]]}
+    let loss=0;for(const s of set)loss+=trainStep(net,s.x,s.y,0.02*(1-e/EPOCHS*0.7));
+    say(`Epoch ${e+1}/${EPOCHS}, loss ${(loss/set.length).toFixed(3)}`);await pause();
+    if(!S.net||S.net.sig!==sig){S.training=false;say('Training cancelled: filters or size changed.');document.querySelectorAll('[data-train]').forEach(b=>b.disabled=false);return}
+  }
+  const acc=test.filter(s=>{const p=predict(net,s.x).p;return p.indexOf(Math.max(...p))===s.y}).length/test.length;
+  net.trained=true;S.net=net;S.training=false;
+  say(`Accuracy on ${test.length} unseen synthetic images: ${(acc*100).toFixed(0)}%`);
+  S.node={layer:2,i:predict(net,S.cnn.flat).p.reduce((b,v,i,a)=>v>a[b]?i:b,0)};
+  renderAll();renderClassification();renderDetection();
+}
+function renderClassification(){
+  updateBadges();
+  const c=S.cnn,p=predict(S.net,c.flat).p;
+  barList($('top5'),CLASSES.map((n,k)=>[n,p[k]]).sort((a,b)=>b[1]-a[1]).slice(0,5));
+  $('clsMaps').replaceChildren(...c.p2.map((m,k)=>mapCard(m,c.f2[k].name,{mode:'relu'},100)));
+  barList($('clsFeat'),c.p2.map((m,k)=>{const v=m.d.reduce((a,b)=>a+b,0)/m.d.length;return[c.f2[k].name,v,v]}));
+}
+function renderDetection(){
+  if(!S.src)return;
+  updateBadges();
+  const thr=+$('thr').value,minA=+$('area').value/1000;
+  $('thrV').textContent=thr;$('areaV').textContent=(minA*100).toFixed(1)+'%';
+  const src=S.src,s=Math.min(1,256/Math.max(src.width,src.height)),w=Math.max(1,Math.round(src.width*s)),h=Math.max(1,Math.round(src.height*s));
+  const t=newCanvas(w,h),tx=t.getContext('2d',{willReadFrequently:true});tx.drawImage(src,0,0,w,h);
+  const d=tx.getImageData(0,0,w,h).data,bg=borderColor(t),mask=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++)mask[i]=Math.hypot(d[4*i]-bg[0],d[4*i+1]-bg[1],d[4*i+2]-bg[2])/441.7*100>thr?1:0;
+  const boxes=components(mask,w,h).filter(b=>b.n>=minA*w*h&&b.w>2&&b.h>2).sort((a,b)=>b.n-a.n).slice(0,8);
+  const cv=$('detCanvas'),sc=Math.max(1,560/Math.max(w,h));cv.width=Math.round(w*sc);cv.height=Math.round(h*sc);
+  const x=cv.getContext('2d');x.drawImage(src,0,0,cv.width,cv.height);
+  const table=$('detTable');table.replaceChildren();
+  const head=table.insertRow();['#','Label','Confidence','x','y','width','height'].forEach(v=>head.append(el('th',{textContent:v})));
+  const k=src.width/w;
+  boxes.forEach((b,n)=>{
+    /* Crop with a margin so the classifier sees the object's outline */
+    const side=Math.max(b.w,b.h)*1.35,crop=newCanvas(128,128),cx=crop.getContext('2d');
+    cx.fillStyle=`rgb(${bg})`;cx.fillRect(0,0,128,128);
+    const u=128/side;cx.drawImage(t,b.x,b.y,b.w,b.h,64-b.w*u/2,64-b.h*u/2,b.w*u,b.h*u);
+    const p=predict(S.net,forward(toGray(resizeToInput(crop,S.N,'stretch'),S.N,S.N),S.keys).flat).p,best=p.indexOf(Math.max(...p));
+    const label=S.net.trained?CLASSES[best]:'untrained',conf=(p[best]*100).toFixed(0)+'%';
+    x.strokeStyle='#2563eb';x.lineWidth=3;x.strokeRect(b.x*sc,b.y*sc,b.w*sc,b.h*sc);
+    const text=`${n+1} ${label} ${conf}`;x.font='bold 13px system-ui';
+    const tw=x.measureText(text).width+8,ty=Math.max(0,b.y*sc-18),lx=Math.min(b.x*sc,cv.width-tw);
+    x.fillStyle='#2563eb';x.fillRect(lx,ty,tw,18);x.fillStyle='#fff';x.fillText(text,lx+4,ty+13);
+    const r=table.insertRow();[n+1,label,conf,Math.round(b.x*k),Math.round(b.y*k),Math.round(b.w*k),Math.round(b.h*k)].forEach(v=>r.insertCell().textContent=v);
+  });
+  if(!boxes.length){const c=table.insertRow().insertCell();c.colSpan=7;c.textContent='No regions found. Lower the threshold or minimum area.'}
+}
+function renderSegmentation(){
+  if(!S.src)return;
+  const k=+$('k').value,alpha=+$('alpha').value/100;$('kV').textContent=k;$('alphaV').textContent=$('alpha').value+'%';
+  const src=S.src,s=Math.min(1,320/Math.max(src.width,src.height)),w=Math.max(1,Math.round(src.width*s)),h=Math.max(1,Math.round(src.height*s));
+  ['segO','segM','segV'].forEach(id=>{$(id).width=w;$(id).height=h});
+  const ox=$('segO').getContext('2d',{willReadFrequently:true});ox.drawImage(src,0,0,w,h);
+  const d=ox.getImageData(0,0,w,h).data,{lab,C}=kmeans(d,w*h,k);
+  const PAL=[[37,99,235],[234,88,12],[22,163,74],[147,51,234],[220,38,38],[202,138,4]];
+  const mask=new ImageData(w,h),over=new ImageData(w,h),count=new Array(k).fill(0);
+  for(let i=0;i<w*h;i++){const c=PAL[lab[i]];count[lab[i]]++;
+    for(let j=0;j<3;j++){mask.data[4*i+j]=c[j];over.data[4*i+j]=d[4*i+j]*(1-alpha)+c[j]*alpha}
+    mask.data[4*i+3]=over.data[4*i+3]=255}
+  $('segM').getContext('2d').putImageData(mask,0,0);$('segV').getContext('2d').putImageData(over,0,0);
+  $('legend').replaceChildren(...count.map((n,c)=>({n,c})).filter(o=>o.n).map(({n,c})=>el('span',{},el('span',{style:`display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;background:rgb(${PAL[c]})`}),`Class ${c+1}: ${(n/(w*h)*100).toFixed(1)}% `,el('span',{className:'mute',textContent:`(mean RGB ${C[c].map(Math.round).join(', ')})`}))));
+}
+
+/* ================= Wiring ================= */
+function init(){
+  const drop=$('drop'),file=$('file');
+  drop.onclick=()=>file.click();
+  drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();file.click()}};
+  file.onchange=()=>{loadFile(file.files[0]);file.value=''};
+  ['dragenter','dragover','dragleave','drop'].forEach(t=>window.addEventListener(t,e=>{
+    e.preventDefault();drop.classList.toggle('over',t==='dragenter'||t==='dragover');
+    if(t==='drop')loadFile(e.dataTransfer.files[0]);
+  }));
+  Object.keys(SAMPLES).forEach(n=>$('samples').append(el('button',{textContent:n,onclick:()=>useSample(n)})));
+  $('size').onchange=e=>{S.N=+e.target.value;recompute()};
+  $('fit').onchange=e=>{S.fit=e.target.value;recompute()};
+  Object.entries(KERNELS).forEach(([key,f])=>{
+    const box=el('input',{type:'checkbox',checked:S.keys.includes(key),value:key});
+    box.onchange=()=>{
+      const keys=[...$('filters').querySelectorAll('input:checked')].map(i=>i.value);
+      if(!keys.length){box.checked=true;return}
+      S.keys=keys;recompute();
+    };
+    $('filters').append(el('label',{title:`[${f.k.slice(0,3)}] [${f.k.slice(3,6)}] [${f.k.slice(6)}]`},box,' '+f.name));
+  });
+  STAGES.forEach((n,i)=>$('steps').append(el('button',{textContent:`${i+1}. ${n}`,onclick:()=>{stopPlay();enterStage(i)}})));
+  $('prev').onclick=()=>{stopPlay();enterStage(Math.max(0,S.stage-1))};
+  $('next').onclick=()=>{stopPlay();enterStage(Math.min(STAGES.length-1,S.stage+1))};
+  $('play').onclick=play;
+  $('pause').onclick=()=>{stopPlay()};
+  $('reset').onclick=()=>{stopPlay();S.ch=0;S.inCh=0;enterStage(0)};
+  S.speed=35;$('speed').oninput=e=>S.speed=+e.target.value;
+  $('matSel').onchange=e=>{S.matKey=+e.target.value;renderMatrix()};
+  $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(!t)return;stopPlay();
+    [...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+    document.querySelectorAll('[data-panel]').forEach(p=>p.classList.toggle('hide',p.dataset.panel!==t))};
+  document.querySelectorAll('[data-train]').forEach(b=>b.onclick=train);
+  $('thr').oninput=$('area').oninput=renderDetection;
+  $('k').oninput=$('alpha').oninput=renderSegmentation;
+  useSample('Shapes');
+}
+init();
+</script>
+</body>
+</html>
