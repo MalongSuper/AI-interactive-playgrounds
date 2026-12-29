@@ -1,4 +1,4 @@
-# Intelligent Systems
+# Logic & Reasoning: Intelligent Systems
 
 Interactive examples of how intelligent systems represent knowledge and draw conclusions:
 
